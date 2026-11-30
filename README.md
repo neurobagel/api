@@ -13,6 +13,11 @@
 
 </div>
 
+> [!IMPORTANT]
+> **Development of this repo has moved to the Neurobagel monorepo, [neurobagel/neurobagel](https://github.com/neurobagel/neurobagel)**, in the [`tools/api`](https://github.com/neurobagel/neurobagel/tree/main/tools/api) folder.
+> The [neurobagel/api](https://github.com/neurobagel/api) repository is now a read-only mirror of that folder: please open issues and pull requests in the monorepo.
+> To contribute, see [Working in the monorepo](#working-in-the-monorepo).
+
 The Neurobagel API is a REST API, developed in [Python](https://www.python.org/) using [FastAPI](https://fastapi.tiangolo.com/) and [Pydantic](https://docs.pydantic.dev/).
 
 Please refer to our [**official documentation**](https://neurobagel.org/user_guide/api/) for more information on how to use the API.
