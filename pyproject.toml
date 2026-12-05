@@ -14,7 +14,7 @@ maintainers = [
   { name = "Sebastian Urchs", email = "sebastian.urchs@mcgill.ca" }
 ]
 dynamic = ["version"]
-requires-python = ">=3.10,<3.14"
+requires-python = ">=3.11,<3.14"
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Science/Research",
@@ -23,7 +23,6 @@ classifiers = [
   "Framework :: FastAPI",
   "Framework :: Pydantic :: 2",
   "Typing :: Typed",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13"
@@ -35,7 +34,7 @@ dependencies = [
     "pydantic-settings",
     "pandas<3",
     "numpy",
-    "PyJWT",
+    "pyjwt[crypto]",
     "typing-extensions"
 ]
 
@@ -56,6 +55,11 @@ version-file = "app/_version.py"  # useful for accessing dynamically calculated 
 
 [tool.hatch.version.raw-options]
 local_scheme = "no-local-version"  # do not append local version info to the version string to avoid PyPI upload errors
+# Monorepo and old repository: find the git root above this folder, and read this package's
+# tags (api-v<version> in the monorepo, v<version> in the old repository)
+search_parent_directories = true
+tag_regex = "^(?:api-)?v(?P<version>\\d+(?:\\.\\d+){0,2}[^\\+]*)(?:\\+.*)?$"
+git_describe_command = "git describe --dirty --tags --long --match 'api-v*' --match 'v*'"
 
 [tool.black]
 line-length = 79

@@ -9,7 +9,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv export --frozen --no-dev --no-hashes --no-emit-project -o requirements.txt
 
 # Build stage
-FROM python:3.10
+FROM python:3.13
 
 WORKDIR /usr/src/
 COPY --from=prebuild /build/requirements.txt /usr/src/requirements.txt
