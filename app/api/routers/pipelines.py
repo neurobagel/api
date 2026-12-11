@@ -1,12 +1,9 @@
-from typing import Annotated
-
 from fastapi import APIRouter
-from pydantic.types import StringConstraints
 
 from .. import crud
 from .. import utility as util
 from ..env_settings import settings
-from ..models import STANDARDIZED_IDENTIFIER_REGEX
+from ..models import StandardizedIdentifier
 from . import route_factory
 
 router = APIRouter(prefix="/pipelines", tags=["pipelines"])
@@ -21,11 +18,7 @@ router.add_api_route(
 
 
 @router.get("/{pipeline_term}/versions")
-async def get_pipeline_versions(
-    pipeline_term: Annotated[
-        str, StringConstraints(pattern=STANDARDIZED_IDENTIFIER_REGEX)
-    ],
-):
+async def get_pipeline_versions(pipeline_term: StandardizedIdentifier):
     """
     When a GET request is sent, return a dict keyed on the specified pipeline resource, where the value is
     list of pipeline versions available in the graph for that pipeline.

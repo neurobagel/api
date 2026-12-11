@@ -190,6 +190,7 @@ def test_min_cell_size_removes_results(
     [
         [123, 456],
         [None],
+        ["http://neurobagel.org/vocab/12345> } ?subject #"],
         "http://neurobagel.org/vocab/12345",
         True,
     ],

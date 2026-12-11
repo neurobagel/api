@@ -4,16 +4,51 @@ from enum import Enum
 from typing import Annotated
 
 from fastapi.exceptions import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    RootModel,
+    StringConstraints,
+    model_validator,
+)
 from typing_extensions import Self
 
-STANDARDIZED_IDENTIFIER_REGEX = r"^[a-zA-Z]+[:]\S+$"
+# Regex rules:
+# 1. Prefix:
+#   - First character must be a letter
+#   - Between the first and last character can be letters, digits, -, or _ (e.g., icd10)
+#   - Last character must be a letter or digit
+# 2. Colon separator (:)
+# 3. Local ID:
+#   - First character must be a letter, digit, or _ (SPARQL disallows a leading -)
+#   - Remaining characters can be letters, digits, -, or _
+STANDARDIZED_IDENTIFIER_REGEX = (
+    r"^[a-zA-Z](?:[a-zA-Z0-9_-]*[a-zA-Z0-9])?:[a-zA-Z0-9_][a-zA-Z0-9_-]*$"
+)
+STANDARDIZED_IDENTIFIER_MAX_LENGTH = 100
+
+StandardizedIdentifier = Annotated[
+    str,
+    StringConstraints(
+        pattern=STANDARDIZED_IDENTIFIER_REGEX,
+        max_length=STANDARDIZED_IDENTIFIER_MAX_LENGTH,
+    ),
+]
 
 # TODO: Check if version regex is too restrictive
 # Constrain version numbers to be in the following format:
 # Exactly three dot-separated segments, where the first and third segments can be letters, numbers, or hyphens (at least one character each),
 # and the middle segment must be purely digits (one or more).
 VERSION_REGEX = r"^([A-Za-z0-9-]+)\.(\d+)\.([A-Za-z0-9-]+)$"
+
+DATASET_IDENTIFIER_REGEX = (
+    r"^https?://"  # scheme: http or https
+    r"[a-zA-Z0-9.-]+"  # host: can contain letters, digits, . and -
+    r"(?:/[a-zA-Z0-9_][a-zA-Z0-9._-]*)*"  # path segment(s): can contain letters, digits, ., _, and - but not start with . or -
+    r"[/#]"  # namespace ends in / or #
+    r"[a-zA-Z0-9_][a-zA-Z0-9_-]*$"  # local ID: can contain letters, digits, - or _ but not start with -
+)
 
 PHENOTYPIC_FILTERS = [
     "min_age",
@@ -29,17 +64,18 @@ IMAGING_FILTERS = [
     "min_num_imaging_sessions",
 ]
 
+MAX_ALLOWED_AGE = 99999
+
 
 class PipelineQuery(BaseModel):
     """Data model for a pipeline query filter."""
 
-    name: str | None = Field(
+    name: StandardizedIdentifier | None = Field(
         default=None,
-        pattern=STANDARDIZED_IDENTIFIER_REGEX,
         examples=["vocab:12345"],
     )
     version: str | None = Field(
-        default=None, pattern=VERSION_REGEX, examples=["1.0.0"]
+        default=None, pattern=VERSION_REGEX, max_length=50, examples=["1.0.0"]
     )
 
     model_config = ConfigDict(extra="forbid")
@@ -63,24 +99,22 @@ class DatasetsQueryModel(BaseModel):
     # NOTE: Explicit examples are needed for fields requiring a URI to avoid random-string examples being generated
     # for the example request body in the interactive docs
 
-    min_age: float | None = Field(default=None, ge=0)
-    max_age: float | None = Field(default=None, ge=0)
-    sex: str | None = Field(
-        default=None,
-        pattern=STANDARDIZED_IDENTIFIER_REGEX,
-        examples=["vocab:12345"],
+    min_age: float | None = Field(default=None, ge=0, le=MAX_ALLOWED_AGE)
+    max_age: float | None = Field(default=None, ge=0, le=MAX_ALLOWED_AGE)
+    sex: StandardizedIdentifier | None = Field(
+        default=None, examples=["vocab:12345"]
     )
-    diagnosis: list[
-        Annotated[str, Field(pattern=STANDARDIZED_IDENTIFIER_REGEX)]
-    ] = Field(default_factory=list, examples=[["vocab:12345"]])
+    diagnosis: list[StandardizedIdentifier] = Field(
+        default_factory=list, examples=[["vocab:12345"]]
+    )
     min_num_imaging_sessions: int | None = Field(default=None, ge=0)
     min_num_phenotypic_sessions: int | None = Field(default=None, ge=0)
-    assessment: list[
-        Annotated[str, Field(pattern=STANDARDIZED_IDENTIFIER_REGEX)]
-    ] = Field(default_factory=list, examples=[["vocab:12345"]])
-    image_modal: list[
-        Annotated[str, Field(pattern=STANDARDIZED_IDENTIFIER_REGEX)]
-    ] = Field(default_factory=list, examples=[["vocab:12345"]])
+    assessment: list[StandardizedIdentifier] = Field(
+        default_factory=list, examples=[["vocab:12345"]]
+    )
+    image_modal: list[StandardizedIdentifier] = Field(
+        default_factory=list, examples=[["vocab:12345"]]
+    )
     pipeline: list[PipelineQuery] = Field(
         default_factory=list,
         examples=[{"name": "vocab:12345", "version": "1.0.0"}],
@@ -112,10 +146,26 @@ class DatasetsQueryModel(BaseModel):
 
 
 class SubjectsQueryModel(DatasetsQueryModel):
-    # TODO: At the moment datasets always appears as the last field, after all other query parameters.
+    # TODO: At the moment dataset_uuids always appears as the last field, after all other query parameters.
     # Revisit if we want to modify the order.
-    # TODO: If we want to restrict the format of UUIDs further, we could use AnyURL or AnyHttpUrl
-    dataset_uuids: list[str] | None = None
+    dataset_uuids: (
+        list[
+            Annotated[
+                str,
+                StringConstraints(
+                    pattern=DATASET_IDENTIFIER_REGEX, max_length=255
+                ),
+            ]
+        ]
+        | None
+    ) = Field(
+        default=None,
+        examples=[
+            [
+                "http://neurobagel.org/vocab/1a2b3c4d-1234-5678-9abc-def012345678"
+            ]
+        ],
+    )
 
 
 # we are keeping SubjectGroup in for now since our graph data model supports it (and we may use it in the future),

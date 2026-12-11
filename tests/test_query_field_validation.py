@@ -55,6 +55,7 @@ def test_query_valid_age_single_bound(
         ("forty", "fifty"),
         (33, 21),
         (-42.5, -40),
+        (90, 1000000),
     ],
 )
 def test_query_invalid_age(
@@ -98,13 +99,20 @@ def test_query_valid_sex(
 
 
 @pytest.mark.parametrize("mock_post_subjects", [None], indirect=True)
+@pytest.mark.parametrize(
+    "invalid_sex",
+    [
+        "apple",
+        "snomed:248153007;(^snomed:35489007)/",
+    ],
+)
 def test_query_invalid_sex(
-    test_app, mock_post_subjects, monkeypatch, disable_auth
+    test_app, mock_post_subjects, monkeypatch, disable_auth, invalid_sex
 ):
     """Given an invalid sex string, returns a 422 status code."""
 
     monkeypatch.setattr(crud, "post_subjects", mock_post_subjects)
-    response = test_app.post(url=ROUTE, json={"sex": "apple"})
+    response = test_app.post(url=ROUTE, json={"sex": invalid_sex})
     assert response.status_code == 422
 
 
@@ -128,7 +136,13 @@ def test_query_valid_diagnosis(
 
 @pytest.mark.parametrize("mock_post_subjects", [None], indirect=True)
 @pytest.mark.parametrize(
-    "invalid_diagnosis", ["sn0med:35489007", "apple", ":123456"]
+    "invalid_diagnosis",
+    [
+        "snomed:35489007;(^snomed:248153007)/",
+        "snomed:35489007:",
+        "apple",
+        ":123456",
+    ],
 )
 def test_query_invalid_diagnosis(
     test_app,
@@ -213,7 +227,12 @@ def test_query_valid_assessment(
 
 @pytest.mark.parametrize("mock_post_subjects", [None], indirect=True)
 @pytest.mark.parametrize(
-    "invalid_assessment", ["bg01:cogAtlas-1234", "cogAtlas-1234"]
+    "invalid_assessment",
+    [
+        "cogAtlas:1234?",
+        "cogAtlas-1234",
+        "snomed:123456;(^snomed:35489007)/",
+    ],
 )
 def test_query_invalid_assessment(
     test_app, mock_post_subjects, invalid_assessment, monkeypatch, disable_auth
@@ -280,7 +299,12 @@ def test_query_valid_unavailable_image_modal(
 
 @pytest.mark.parametrize("mock_post_subjects", [None], indirect=True)
 @pytest.mark.parametrize(
-    "invalid_image_modal", ["2nim:EEG", "apple", "some_thing:cool"]
+    "invalid_image_modal",
+    [
+        "apple",
+        "some?thing:cool",
+        "nidm:T1Weighted;(^snomed:35489007)/",
+    ],
 )
 def test_query_invalid_image_modal(
     test_app,
@@ -396,7 +420,12 @@ def test_query_valid_pipeline_name(
 
 @pytest.mark.parametrize("mock_post_subjects", [None], indirect=True)
 @pytest.mark.parametrize(
-    "invalid_pipeline_name", ["n2p:coolpipeline", "apple", "some_thing:cool"]
+    "invalid_pipeline_name",
+    [
+        "np:coolpipeline;(^snomed:248153007)/",
+        "apple",
+        "some?thing:cool",
+    ],
 )
 def test_query_invalid_pipeline_name(
     test_app,
