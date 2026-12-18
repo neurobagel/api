@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.2](https://github.com/neurobagel/neurobagel/compare/api-v0.12.1...api-v0.12.2) (2026-12-18)
+
+
+### 🚀 Enhancements
+
+* more restrictive regex for standardized term query parameters ([#79](https://github.com/neurobagel/neurobagel/issues/79)) ([@alyssadai](https://github.com/alyssadai)) ([2293871](https://github.com/neurobagel/neurobagel/commit/2293871247ac7baf2eb33bf77c039fe3d8bf8c8a))
+
+
+### 🔩 Dependency Updates
+
+* drop Python 3.10 support ([#53](https://github.com/neurobagel/neurobagel/issues/53)) ([@alyssadai](https://github.com/alyssadai)) ([df1771c](https://github.com/neurobagel/neurobagel/commit/df1771c1045feb58e066c683c82ae239a61b8af4))
+
 ## [0.12.1](https://github.com/neurobagel/neurobagel/compare/api-v0.12.0...api-v0.12.1) (2026-11-30)
 
 
