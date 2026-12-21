@@ -11,13 +11,14 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel
 
-from . import env_settings, sparql_models
+from . import env_settings, namespaces, sparql_models
 from .logger import get_logger, log_and_raise_error
 from .models import (
     IMAGING_FILTERS,
     PHENOTYPIC_FILTERS,
     DatasetsQueryModel,
     PipelineQuery,
+    StandardizedVariableURI,
 )
 
 logger = get_logger(__name__)
@@ -474,63 +475,6 @@ def create_terms_query(std_var_uri: str) -> str:
     return query_string
 
 
-def is_term_namespace_in_context(
-    term_url: str, has_prefix: bool = False
-) -> bool:
-    """
-    Performs basic check for if a term URL contains a namespace URI from the context.
-
-    Parameters
-    ----------
-    term_url : str
-        A standardized term URI.
-
-    has_prefix : bool, optional
-        Whether the term URI includes a namespace prefix (as opposed to the full namespace URL).
-
-    Returns
-    -------
-    bool
-        True if the term URL contains a namespace URI from the context, False otherwise.
-    """
-    namespaces = (
-        [f"{prefix}:" for prefix in env_settings.CONTEXT]
-        if has_prefix
-        else list(env_settings.CONTEXT.values())
-    )
-    return any(term_url.startswith(namespace) for namespace in namespaces)
-
-
-def split_namespace_from_term_uri(
-    term: str, has_prefix: bool = False
-) -> tuple[str | None, str]:
-    """
-    Splits namespace URI or prefix from a term URI if the namespace is recognized.
-
-    Parameters
-    ----------
-    term : str
-        A standardized term URI.
-    has_prefix : bool, optional
-        Whether the term URI includes a namespace prefix (as opposed to the full namespace URL), by default False.
-
-    Returns
-    -------
-    tuple[str | None, str]
-        The stripped namespace URL/prefix and the term ID.
-    """
-    if has_prefix:
-        term_prefix, term_id = term.rsplit(":", 1)
-        return term_prefix, term_id
-
-    for term_url in env_settings.CONTEXT.values():
-        if term_url in term:
-            return term_url, term[len(term_url) :]
-
-    # If no match found within the context, return original term
-    return None, term
-
-
 def replace_namespace_uri_with_prefix(url: str) -> str:
     """
     Replaces namespace URIs in term URLs with corresponding prefixes from the context.
@@ -790,11 +734,11 @@ def catalog_dataset_metadata_matches_query(
     return term_filters_match and age_filters_match
 
 
-def find_matching_term_in_vocab(
+def get_term_from_vocab(
     term_url: str, std_trm_vocab: list[dict], has_prefix: bool = False
-) -> dict | None:
+) -> dict:
     """
-    Finds the matching term from the standardized vocabulary based on the provided term URL.
+    For a given term URL, get the corresponding entry for the term from the standardized vocabulary.
 
     Parameters
     ----------
@@ -805,21 +749,14 @@ def find_matching_term_in_vocab(
 
     Returns
     -------
-    dict | None
-        The dictionary representing the matching term from the vocabulary, or None if no match is found.
+    dict
+        The dictionary representing the matching term from the vocabulary.
     """
-    # First, check whether the instance of the standardized variable contains a recognized namespace
-    if not is_term_namespace_in_context(term_url, has_prefix):
-        logger.warning(
-            f"The standardized term {term_url} was found in a dataset but "
-            "does not come from a vocabulary recognized by Neurobagel. "
-            "This term will be ignored."
+    # Get the namespace and ID for the term
+    term_namespace, term_id = (
+        namespaces.split_uri_into_recognized_namespace_and_term_id(
+            term_url, has_prefix=has_prefix
         )
-        return None
-
-    # Then, get the namespace and ID for the term
-    term_namespace, term_id = split_namespace_from_term_uri(
-        term_url, has_prefix=has_prefix
     )
 
     if has_prefix:
@@ -844,3 +781,77 @@ def find_matching_term_in_vocab(
         {},
     )
     return matched_term
+
+
+def get_known_pipeline_versions_by_name() -> dict[str, set[str]]:
+    """
+    Parse the pipeline catalog into a dictionary lookup where keys are the prefixed term URIs of
+    recognized pipelines, and values are the sets of recognized versions for each pipeline.
+    """
+    # TODO: For now we hardcode the Nipoppy pipeline catalog prefix;
+    # refactor if we ever absorb the pipeline vocabulary into neurobagel/communities
+    pipeline_vocab_prefix = "np"
+    pipeline_vocab = env_settings.ALL_VOCABS.get(
+        StandardizedVariableURI.pipeline.value, []
+    )
+    return {
+        f"{pipeline_vocab_prefix}:{pipeline['name']}": set(
+            pipeline["versions"]
+        )
+        for pipeline in pipeline_vocab
+    }
+
+
+def cohort_query_contains_unrecognized_term(query: DatasetsQueryModel) -> bool:
+    """
+    Check if a query contains any terms in categorical fields that are not defined in the standardized vocabularies.
+    If pipelines are specified, check if query contains any pipeline name or pipeline name/version pair that is
+    not defined in the pipeline catalog.
+    """
+    unrecognized_terms = []
+
+    for std_var in StandardizedVariableURI:
+        field = std_var.name
+        std_var_id = std_var.value
+
+        query_values = getattr(query, field)
+        if query_values is None:
+            continue
+
+        if not isinstance(query_values, list):
+            query_values = [query_values]
+
+        if std_var is StandardizedVariableURI.pipeline:
+            recognized_pipelines = get_known_pipeline_versions_by_name()
+            for pipeline_filter in query.pipeline:
+                # An empty pipeline filter (no name or version) doesn't constrain the query
+                if pipeline_filter.name is None:
+                    continue
+                known_versions_for_pipeline = recognized_pipelines.get(
+                    pipeline_filter.name
+                )
+                # Pipeline name is not recognized or
+                # pipeline name is recognized, but the requested version is not
+                if known_versions_for_pipeline is None or (
+                    pipeline_filter.version is not None
+                    and pipeline_filter.version
+                    not in known_versions_for_pipeline
+                ):
+                    unrecognized_terms.append((field, pipeline_filter))
+        else:
+            std_vocab = env_settings.ALL_VOCABS.get(std_var_id, [])
+            for query_value in query_values:
+                if not get_term_from_vocab(
+                    query_value, std_vocab, has_prefix=True
+                ):
+                    unrecognized_terms.append((field, query_value))
+    if unrecognized_terms:
+        logger.info(
+            "Query contains terms that are not defined in the standardized vocabularies.\n"
+            + "\n".join(
+                f" - {field}: {value}" for field, value in unrecognized_terms
+            )
+        )
+        return True
+
+    return False

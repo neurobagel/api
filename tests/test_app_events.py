@@ -99,7 +99,10 @@ def test_neurobagel_vocabularies_fetched_successfully(
     for var, vocab in fetched_vocabs.items():
         assert "nb:" in var
         assert isinstance(vocab, list)
-        assert "terms" in vocab[0]
+        # We handle the pipeline vocab differently since it comes from nipoppy/pipeline-catalog
+        # and has different expected fields
+        if var != "nb:Pipeline":
+            assert "terms" in vocab[0]
 
 
 def test_neurobagel_namespaces_fetched_successfully(

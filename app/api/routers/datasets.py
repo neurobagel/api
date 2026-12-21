@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2
 
 from .. import crud
+from .. import utility as util
 from ..env_settings import settings
 from ..models import DatasetQueryResponse, DatasetsQueryModel
 from ..security import verify_token
@@ -35,9 +36,10 @@ async def post_datasets_query(
             )
         verify_token(token)
 
-    if settings.catalog_mode:
-        response = await crud.query_dataset_catalog_attributes(query)
-    else:
-        response = await crud.post_datasets(query)
+    if util.cohort_query_contains_unrecognized_term(query):
+        return []
 
-    return response
+    if settings.catalog_mode:
+        return await crud.query_dataset_catalog_attributes(query)
+
+    return await crud.post_datasets(query)

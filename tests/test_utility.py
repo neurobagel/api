@@ -282,7 +282,7 @@ def test_dataset_with_no_age_range_matches_query_without_age_filters():
     ],
 )
 def test_query_filters_correctly_match_catalog_datasets(
-    query_fields, expected_match_result
+    mock_context, query_fields, expected_match_result
 ):
     """
     Test that the function correctly identifies whether a catalog dataset matches all provided query filters.
@@ -324,23 +324,23 @@ def test_query_filters_correctly_match_catalog_datasets(
             },
         ),
         (
-            "snomed:otherterm",
+            "snomed:otherterm",  # term has a recognized prefix but no entry in vocab
             True,
-            {},  # term has a recognized prefix but no entry in vocab
+            {},
         ),
         (
-            "ncit:someterm",
+            "ncit:someterm",  # term has a recognized prefix but no entry in vocab
             True,
-            {},  # term has a recognized prefix but no entry in vocab
+            {},
         ),
         (
-            "unknownprefix:1303696008",
+            "unknownprefix:1303696008",  # term has unknown prefix, so namespace will not be found in vocab
             True,
-            None,  # term has wrong prefix, so should be skipped downstream
+            {},
         ),
     ],
 )
-def test_find_matching_term_in_vocab(
+def test_get_term_from_vocab(
     mock_context, term_url, has_prefix, expected_result
 ):
     mock_vocab = [
@@ -368,7 +368,7 @@ def test_find_matching_term_in_vocab(
     ]
 
     assert (
-        util.find_matching_term_in_vocab(
+        util.get_term_from_vocab(
             term_url=term_url,
             std_trm_vocab=mock_vocab,
             has_prefix=has_prefix,
@@ -417,6 +417,7 @@ def test_find_matching_term_in_vocab(
     ],
 )
 def test_contains_filters_correctly_identifies_filter_types(
+    mock_context,
     request_body,
     expected_contains_phenotypic_filters,
     expected_contains_imaging_filters,
@@ -432,7 +433,7 @@ def test_contains_filters_correctly_identifies_filter_types(
     )
 
 
-def test_create_query_with_multiple_filters_for_same_field():
+def test_create_query_with_multiple_filters_for_same_field(mock_context):
     """
     Test that create_query creates correct AND query SPARQL statements from a query request
     containing multiple filters for the same phenotypic field.
@@ -526,3 +527,61 @@ def test_create_imaging_session_clause(
     )
     for expected_statement in expected_sparql_clause:
         assert expected_statement in imaging_session_sparql_clause
+
+
+@pytest.mark.parametrize(
+    "cohort_query,expected_result",
+    [
+        (
+            {
+                "assessment": ["snomed:unknownassessment"],
+                "pipeline": [
+                    {"name": "np:unknownpipeline", "version": "1.0.0"}
+                ],
+            },
+            True,
+        ),
+        (
+            {
+                "assessment": ["snomed:859351000000102"],
+                "pipeline": [{"name": "np:fmriprep", "version": "0.0.0"}],
+            },
+            True,
+        ),
+        (
+            {
+                "assessment": [
+                    "snomed:859351000000102",
+                    "snomed:unknownassessment",
+                ],
+                "pipeline": [
+                    {"name": "np:fmriprep", "version": "23.1.3"},
+                    {"name": "np:unknownpipeline", "version": "1.0.0"},
+                ],
+                "min_age": 65,
+            },
+            True,
+        ),
+        (
+            {
+                "assessment": ["snomed:859351000000102"],
+                "pipeline": [
+                    {"name": "np:fmriprep", "version": "23.1.3"},
+                ],
+                "min_age": 65,
+            },
+            False,
+        ),
+    ],
+)
+def test_cohort_query_contains_unrecognized_term(
+    mock_vocab, mock_context, cohort_query, expected_result
+):
+    """
+    Test that the function correctly determines whether a cohort query contains any terms
+    that are not recognized in Neurobagel standardized vocabularies.
+    """
+    query = DatasetsQueryModel(**cohort_query)
+    assert (
+        util.cohort_query_contains_unrecognized_term(query) is expected_result
+    )

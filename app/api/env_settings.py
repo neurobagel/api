@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 NEUROBAGEL_CONFIG_REPO = "neurobagel/communities"
 DEFAULT_NEUROBAGEL_CONFIG = "Neurobagel"
+PIPELINE_CATALOG_REPO = "nipoppy/pipeline-catalog"
 
 # NOTE: We store the data fetched or loaded on app startup in globals
 # rather than storing them on the app instance (which would require accessing them through the request object;

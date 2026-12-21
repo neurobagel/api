@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi.exceptions import HTTPException
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -13,6 +14,8 @@ from pydantic import (
     model_validator,
 )
 from typing_extensions import Self
+
+from . import namespaces
 
 # Regex rules:
 # 1. Prefix:
@@ -27,14 +30,6 @@ STANDARDIZED_IDENTIFIER_REGEX = (
     r"^[a-zA-Z](?:[a-zA-Z0-9_-]*[a-zA-Z0-9])?:[a-zA-Z0-9_][a-zA-Z0-9_-]*$"
 )
 STANDARDIZED_IDENTIFIER_MAX_LENGTH = 100
-
-StandardizedIdentifier = Annotated[
-    str,
-    StringConstraints(
-        pattern=STANDARDIZED_IDENTIFIER_REGEX,
-        max_length=STANDARDIZED_IDENTIFIER_MAX_LENGTH,
-    ),
-]
 
 # TODO: Check if version regex is too restrictive
 # Constrain version numbers to be in the following format:
@@ -65,6 +60,29 @@ IMAGING_FILTERS = [
 ]
 
 MAX_ALLOWED_AGE = 99999
+
+
+def check_term_namespace_prefix_in_context(value: str) -> str:
+    """
+    Check if the term's namespace is in the context.
+    If not, raise an exception.
+    """
+    if not namespaces.is_term_namespace_in_context(value, has_prefix=True):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Value '{value}' is not a recognized standardized term.",
+        )
+    return value
+
+
+StandardizedIdentifier = Annotated[
+    str,
+    StringConstraints(
+        pattern=STANDARDIZED_IDENTIFIER_REGEX,
+        max_length=STANDARDIZED_IDENTIFIER_MAX_LENGTH,
+    ),
+    AfterValidator(check_term_namespace_prefix_in_context),
+]
 
 
 class PipelineQuery(BaseModel):
@@ -225,9 +243,11 @@ class SubjectsQueryResponse(BaseModel):
 class StandardizedVariableURI(str, Enum):
     """Data model for standardized variable URIs that have available vocabularies."""
 
+    sex = "nb:Sex"
     assessment = "nb:Assessment"
     diagnosis = "nb:Diagnosis"
-    image = "nb:Image"
+    image_modal = "nb:Image"
+    pipeline = "nb:Pipeline"
 
 
 class StandardizedTermVocabularyNamespace(BaseModel):

@@ -116,7 +116,7 @@ def test_get_imaging_modalities_with_vocab_lookup(
         env_settings,
         "ALL_VOCABS",
         {
-            StandardizedVariableURI.image.value: [
+            StandardizedVariableURI.image_modal.value: [
                 {
                     "namespace_prefix": "nidm",
                     "namespace_url": "http://purl.org/nidash/nidm#",
@@ -186,24 +186,16 @@ def test_get_imaging_modalities_with_vocab_lookup(
     }
 
 
-def test_get_instances_endpoint_without_vocab_lookup(
+def test_get_pipeline_instances_returns_correct_labels(
     test_app,
+    mock_context,
+    mock_vocab,
     monkeypatch,
 ):
     """
     Given a GET request to /pipelines (attribute without a vocabulary lookup available),
     test that the endpoint correctly returns the found graph instances as prefixed term URIs with empty label fields.
     """
-    # Ensure that the API knows about some fake ontologies (with no vocabulary lookups)
-    monkeypatch.setattr(
-        env_settings,
-        "CONTEXT",
-        {
-            "cko": "https://www.coolknownontology.org/task/id/",
-            "ako": "https://www.awesomeknownontology.org/vocab/",
-        },
-    )
-
     mock_response_json = {
         "head": {"vars": ["termURL"]},
         "results": {
@@ -211,13 +203,13 @@ def test_get_instances_endpoint_without_vocab_lookup(
                 {
                     "termURL": {
                         "type": "uri",
-                        "value": "https://www.coolknownontology.org/task/id/trm_123",
+                        "value": "https://github.com/nipoppy/pipeline-catalog/tree/main/processing/fmriprep",
                     }
                 },
                 {
                     "termURL": {
                         "type": "uri",
-                        "value": "https://www.coolknownontology.org/task/id/trm_234",
+                        "value": "https://github.com/nipoppy/pipeline-catalog/tree/main/processing/freesurfer",
                     }
                 },
             ]
@@ -233,8 +225,8 @@ def test_get_instances_endpoint_without_vocab_lookup(
 
     assert response.json() == {
         "nb:Pipeline": [
-            {"TermURL": "cko:trm_123", "Label": None},
-            {"TermURL": "cko:trm_234", "Label": None},
+            {"TermURL": "np:fmriprep", "Label": "fmriprep"},
+            {"TermURL": "np:freesurfer", "Label": "freesurfer"},
         ]
     }
 
@@ -494,3 +486,94 @@ def test_no_imaging_variable_instances_returned_in_catalog_mode(
     response = test_app.get(attribute_path)
 
     assert response.json() == expected_response
+
+
+def test_get_instances_in_catalog_mode_filters_out_unrecognized_term_prefixes(
+    test_app, monkeypatch, disable_auth, mock_context, caplog
+):
+    """
+    Given a GET request to /assessments in catalog mode,
+    test that any term URIs with unrecognized namespaces are excluded from the response,
+    and an informative warning is logged.
+    """
+    mock_datasets_metadata = {
+        "nb:18532368-82dc-42ac-b4fb-fbb187ad6ae1": {
+            "dataset_name": "BIDS synthetic",
+            "participant_count": 5,
+            "repository_url": "https://github.com/bids-standard/bids-examples.git",
+            "available_sex": [],
+            "available_diagnoses": [],
+            "available_assessments": [
+                "unknownprefix:12345",
+                "snomed:342061000000106",
+            ],
+            "age_range": {"minimum": 21.0, "maximum": 42.0},
+        },
+        "nb:80af4d30-0447-4f13-9eaf-98ae8065895a": {
+            "dataset_name": "Rhyme judgment",
+            "access_link": "https://github.com/OpenNeuroDatasets-JSONLD/ds000003.git",
+            "participant_count": 10,
+            "available_sex": [],
+            "available_diagnoses": [],
+            "available_assessments": ["snomed:859351000000102"],
+            "age_range": {"minimum": 60.0, "maximum": 80.0},
+        },
+    }
+    expected_warning = [
+        "unknownprefix:12345",
+        "does not come from a vocabulary recognized by Neurobagel",
+    ]
+
+    # Mock local vocabulary lookup
+    monkeypatch.setattr(
+        env_settings,
+        "ALL_VOCABS",
+        {
+            "nb:Assessment": [
+                {
+                    "namespace_prefix": "snomed",
+                    "namespace_url": "http://purl.bioontology.org/ontology/SNOMEDCT/",
+                    "vocabulary_name": "Test vocabulary of assessment terms",
+                    "version": "1.0.0",
+                    "terms": [
+                        {
+                            "id": "859351000000102",
+                            "name": "Montreal cognitive assessment",
+                        },
+                        {
+                            "id": "342061000000106",
+                            "name": "Unified Parkinsons disease rating scale score",
+                        },
+                    ],
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(settings, "catalog_mode", True)
+    monkeypatch.setattr(
+        env_settings, "DATASETS_METADATA", mock_datasets_metadata
+    )
+
+    response = test_app.get("/assessments")
+
+    warnings = [
+        record
+        for record in caplog.records
+        if record.levelno == logging.WARNING
+    ]
+
+    assert response.json() == {
+        "nb:Assessment": [
+            {
+                "TermURL": "snomed:342061000000106",
+                "Label": "Unified Parkinsons disease rating scale score",
+            },
+            {
+                "TermURL": "snomed:859351000000102",
+                "Label": "Montreal cognitive assessment",
+            },
+        ]
+    }
+    assert len(warnings) == 1
+    for expected_substr in expected_warning:
+        assert expected_substr in warnings[0].getMessage()

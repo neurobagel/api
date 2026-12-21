@@ -79,10 +79,13 @@ def validate_environment_variables():
 
 def fetch_vocabularies(config_name: str) -> dict:
     """
-    Fetch all standardized term configuration files for the specified community configuration from GitHub.
+    Fetch all standardized term vocabularies for the specified community configuration from GitHub.
+    Returns a dictionary where:
+    - keys are the prefixed term URIs for each categorical standardized variable with a vocabulary
+    - values are the corresponding fetched vocabularies
     """
     # These are the ID parts of standardized variable URIs, which will later be prefixed with the namespace prefix defined in config.json
-    configurable_std_var_ids = ["Assessment", "Diagnosis"]
+    std_var_ids = ["Assessment", "Diagnosis", "Sex"]
     config_dir_url = util.create_gh_raw_content_url(
         env_settings.NEUROBAGEL_CONFIG_REPO, f"configs/{config_name}"
     )
@@ -97,7 +100,7 @@ def fetch_vocabularies(config_name: str) -> dict:
     std_var_config = std_var_config[0]
 
     all_std_trm_vocabs = {}
-    for var_id in configurable_std_var_ids:
+    for var_id in std_var_ids:
         var_uri = f"{std_var_config['namespace_prefix']}:{var_id}"
         std_trm_vocab_file_name = next(
             (
@@ -128,6 +131,16 @@ def fetch_vocabularies(config_name: str) -> dict:
         f"Failed to fetch standardized term vocabulary for {imaging_vocab_uri}.",
     )
     all_std_trm_vocabs[imaging_vocab_uri] = imaging_vocab
+
+    pipeline_vocab_uri = f"{std_var_config['namespace_prefix']}:Pipeline"
+    pipeline_catalog_url = util.create_gh_raw_content_url(
+        env_settings.PIPELINE_CATALOG_REPO, "processing/processing.json"
+    )
+    pipeline_vocab = util.request_data(
+        pipeline_catalog_url,
+        f"Failed to fetch the pipeline catalog from {env_settings.PIPELINE_CATALOG_REPO}.",
+    )
+    all_std_trm_vocabs[pipeline_vocab_uri] = pipeline_vocab
 
     return all_std_trm_vocabs
 

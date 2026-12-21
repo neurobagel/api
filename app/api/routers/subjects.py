@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2
 
 from .. import crud
+from .. import utility as util
 from ..env_settings import settings
 from ..models import SubjectsQueryModel, SubjectsQueryResponse
 from ..security import verify_token
@@ -35,12 +36,13 @@ async def post_subjects_query(
             )
         verify_token(token)
 
+    if util.cohort_query_contains_unrecognized_term(query):
+        return []
+
     if settings.catalog_mode:
         # Catalog mode does not support subject-level queries,
         # so we explicitly return an empty list to avoid contradicting behaviour
         # if JSONLDs somehow end up in the graph
-        response = []
-    else:
-        response = await crud.post_subjects(query)
+        return []
 
-    return response
+    return await crud.post_subjects(query)

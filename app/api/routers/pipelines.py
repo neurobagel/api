@@ -3,8 +3,11 @@ from fastapi import APIRouter
 from .. import crud
 from .. import utility as util
 from ..env_settings import settings
+from ..logger import get_logger
 from ..models import StandardizedIdentifier
 from . import route_factory
+
+logger = get_logger(__name__)
 
 router = APIRouter(prefix="/pipelines", tags=["pipelines"])
 
@@ -25,6 +28,10 @@ async def get_pipeline_versions(pipeline_term: StandardizedIdentifier):
     """
     # TODO: Update if we support imaging metadata in catalog datasets
     if settings.catalog_mode:
+        return {pipeline_term: []}
+
+    if pipeline_term not in util.get_known_pipeline_versions_by_name():
+        logger.info(f"Pipeline term not recognized: {pipeline_term}.")
         return {pipeline_term: []}
 
     db_results = await crud.post_query_to_graph(

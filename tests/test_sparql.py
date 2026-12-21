@@ -97,7 +97,7 @@ def test_get_select_variables():
     ],
 )
 def test_create_imaging_sparql_query_for_datasets(
-    datasets_request_body, sparql_query_statements
+    mock_context, datasets_request_body, sparql_query_statements
 ):
     """
     Test that a SPARQL query string is correctly created from a POST /datasets request body
@@ -188,7 +188,7 @@ def test_create_imaging_sparql_query_for_datasets(
     ],
 )
 def test_create_phenotypic_sparql_query_for_datasets(
-    datasets_request_body, sparql_query_statements
+    mock_context, datasets_request_body, sparql_query_statements
 ):
     """
     Test that a SPARQL query string is correctly created from a POST /datasets request body
@@ -286,6 +286,7 @@ def test_create_phenotypic_sparql_query_for_datasets(
     ],
 )
 def test_create_sparql_queries_for_datasets(
+    mock_context,
     datasets_request_body,
     expected_phenotypic_query_statements,
     expected_imaging_query_statements,
@@ -356,7 +357,7 @@ def test_create_sparql_queries_for_datasets(
     ],
 )
 def test_and_queries_sparql_for_phenotypic_variables(
-    datasets_request_body, sparql_query_statements
+    mock_context, datasets_request_body, sparql_query_statements
 ):
     """
     Test that a correct AND-style SPARQL query string is created from a POST /datasets request body
@@ -447,7 +448,7 @@ def test_and_queries_sparql_for_phenotypic_variables(
     ],
 )
 def test_and_queries_sparql_for_imaging_variables(
-    datasets_request_body, sparql_query_statements
+    mock_context, datasets_request_body, sparql_query_statements
 ):
     """
     Test that a correct AND-style SPARQL query string is created from a POST /datasets request body
